@@ -112,7 +112,7 @@ public sealed class SystemSceneBuilder
             var obj = new SceneObject
             {
                 Kind = SceneObjectKind.StarlaneMouth,
-                Name = $"Lane to {otherName}",
+                Name = $"Starlane to {otherName}",
                 Visual = billboardVisual,
                 Transform = transform,
                 BillboardModel = billboard,

@@ -169,6 +169,14 @@ public sealed class MainViewModel : ViewModelBase
             UpdateStatus();
     }
 
+    public void SetHoveredObject(SceneObject? obj)
+    {
+        if (obj is not null)
+            StatusText = obj.Name;
+        else
+            UpdateStatus();
+    }
+
     private void Open()
     {
         var dlg = new OpenFileDialog

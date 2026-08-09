@@ -24,6 +24,7 @@ public partial class SystemViewport : UserControl
         Unloaded += OnUnloaded;
         MouseWheel += OnMouseWheel;
         MouseMove += OnMouseMove;
+        MouseLeave += OnMouseLeave;
         MouseLeftButtonDown += OnLeftDown;
         MouseRightButtonDown += OnRightDown;
         DataContextChanged += (_, _) => AttachVm(DataContext as MainViewModel);
@@ -42,6 +43,7 @@ public partial class SystemViewport : UserControl
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        _vm?.SetHoveredObject(null);
         if (_renderingHooked)
         {
             CompositionTarget.Rendering -= OnRendering;
@@ -84,6 +86,7 @@ public partial class SystemViewport : UserControl
         if (_vm is null)
             return;
 
+        _vm.SetHoveredObject(null);
         if (_vm.DragController.IsDragging)
             _vm.DragController.Cancel();
 
@@ -143,8 +146,9 @@ public partial class SystemViewport : UserControl
         if (drag.Phase == DragPhase.Idle)
         {
             var hit = HitTestObject(pos);
+            var wasSelected = ReferenceEquals(_vm.SelectedObject, hit);
             Select(hit);
-            if (hit is null || !hit.IsMovable)
+            if (!wasSelected || hit is null || !hit.IsMovable)
                 return;
 
             drag.BeginOrAdvance(hit);
@@ -181,15 +185,23 @@ public partial class SystemViewport : UserControl
 
     private void OnMouseMove(object sender, MouseEventArgs e)
     {
-        if (_vm is null || !_vm.DragController.IsDragging || _vm.DragController.Target is null)
+        if (_vm is null)
             return;
 
         var pos = e.GetPosition(Viewport);
         var drag = _vm.DragController;
 
+        if (!drag.IsDragging || drag.Target is null)
+        {
+            _vm.SetHoveredObject(HitTestObject(pos));
+            return;
+        }
+
         drag.UpdateFromMouse(RayIntersectHorizontalPlane(pos, drag.WorkingWpfY), RayIntersectVerticalPlane(pos, drag.Target));
         OrientBillboards();
     }
+
+    private void OnMouseLeave(object sender, MouseEventArgs e) => _vm?.SetHoveredObject(null);
 
     private Point3D? RayIntersectHorizontalPlane(Point screenPos, double wpfY)
     {
