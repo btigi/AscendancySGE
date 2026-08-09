@@ -11,8 +11,13 @@ namespace AscendancySGE.Views;
 public partial class GalaxyViewport : UserControl
 {
     private const double StarSize = 28;
+    private const double RotationSensitivity = 0.007;
     private MainViewModel? _vm;
     private bool _rebuildPending;
+    private bool _isRotating;
+    private Point _lastMousePosition;
+    private double _yaw;
+    private double _pitch;
 
     public GalaxyViewport()
     {
@@ -25,6 +30,72 @@ public partial class GalaxyViewport : UserControl
         Unloaded += (_, _) => AttachViewModel(null);
         DataContextChanged += (_, _) => AttachViewModel(DataContext as MainViewModel);
         SizeChanged += (_, _) => RebuildMap();
+        PreviewMouseRightButtonDown += OnRightButtonDown;
+        PreviewMouseRightButtonUp += OnRightButtonUp;
+        PreviewMouseMove += OnMouseMove;
+    }
+
+    public void ResetView()
+    {
+        _yaw = 0;
+        _pitch = 0;
+        RebuildMap();
+    }
+
+    private void OnRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_vm?.Systems.Count <= 0)
+            return;
+
+        _isRotating = true;
+        _lastMousePosition = e.GetPosition(this);
+        CaptureMouse();
+        Cursor = Cursors.SizeAll;
+        e.Handled = true;
+    }
+
+    private void OnRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isRotating)
+            return;
+
+        _isRotating = false;
+        ReleaseMouseCapture();
+        ClearValue(CursorProperty);
+        e.Handled = true;
+    }
+
+    private void OnMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_isRotating)
+            return;
+
+        if (e.RightButton != MouseButtonState.Pressed)
+        {
+            _isRotating = false;
+            ReleaseMouseCapture();
+            ClearValue(CursorProperty);
+            return;
+        }
+
+        var position = e.GetPosition(this);
+        var delta = position - _lastMousePosition;
+        _lastMousePosition = position;
+
+        if (delta.X == 0 && delta.Y == 0)
+            return;
+
+        _yaw = NormalizeAngle(_yaw + delta.X * RotationSensitivity);
+        _pitch = NormalizeAngle(_pitch - delta.Y * RotationSensitivity);
+        RebuildMap();
+        e.Handled = true;
+    }
+
+    private static double NormalizeAngle(double angle)
+    {
+        const double fullTurn = Math.PI * 2;
+        angle %= fullTurn;
+        return angle < 0 ? angle + fullTurn : angle;
     }
 
     private void AttachViewModel(MainViewModel? vm)
@@ -61,29 +132,52 @@ public partial class GalaxyViewport : UserControl
         if (_vm is null || _vm.Systems.Count == 0 || ActualWidth <= 0 || ActualHeight <= 0)
             return;
 
+        var minWorldX = _vm.Systems.Min(item => (double)item.System.X);
+        var maxWorldX = _vm.Systems.Max(item => (double)item.System.X);
+        var minWorldY = _vm.Systems.Min(item => (double)item.System.Y);
+        var maxWorldY = _vm.Systems.Max(item => (double)item.System.Y);
+        var minWorldZ = _vm.Systems.Min(item => (double)item.System.Z);
+        var maxWorldZ = _vm.Systems.Max(item => (double)item.System.Z);
+        var centerX = (minWorldX + maxWorldX) / 2;
+        var centerY = (minWorldY + maxWorldY) / 2;
+        var centerZ = (minWorldZ + maxWorldZ) / 2;
+        var cosYaw = Math.Cos(_yaw);
+        var sinYaw = Math.Sin(_yaw);
+        var cosPitch = Math.Cos(_pitch);
+        var sinPitch = Math.Sin(_pitch);
+
         var projected = _vm.Systems.Select(item =>
         {
             var system = item.System;
-            return (Item: item, X: system.X + system.Z * 0.45, Y: -system.Y + system.Z * 0.25);
+            var x = system.X - centerX;
+            var y = system.Y - centerY;
+            var z = system.Z - centerZ;
+
+            var yawedX = x * cosYaw + z * sinYaw;
+            var yawedZ = -x * sinYaw + z * cosYaw;
+            var pitchedY = y * cosPitch - yawedZ * sinPitch;
+            var pitchedZ = y * sinPitch + yawedZ * cosPitch;
+
+            return (Item: item, X: yawedX + pitchedZ * 0.45, Y: -pitchedY + pitchedZ * 0.25);
         }).ToList();
 
         const double margin = 45;
-        var minX = projected.Min(p => p.X);
-        var maxX = projected.Max(p => p.X);
-        var minY = projected.Min(p => p.Y);
-        var maxY = projected.Max(p => p.Y);
-        var rangeX = Math.Max(1, maxX - minX);
-        var rangeY = Math.Max(1, maxY - minY);
         var availableWidth = Math.Max(1, ActualWidth - margin * 2);
         var availableHeight = Math.Max(1, ActualHeight - margin * 2);
-        var scale = Math.Min(availableWidth / rangeX, availableHeight / rangeY);
-        var usedWidth = rangeX * scale;
-        var usedHeight = rangeY * scale;
-        var offsetX = (ActualWidth - usedWidth) / 2;
-        var offsetY = (ActualHeight - usedHeight) / 2;
+        var radius = Math.Max(1, _vm.Systems.Max(item =>
+        {
+            var x = item.System.X - centerX;
+            var y = item.System.Y - centerY;
+            var z = item.System.Z - centerZ;
+            return Math.Sqrt(x * x + y * y + z * z);
+        }));
+        var projectedRadiusX = radius * Math.Sqrt(1 + 0.45 * 0.45);
+        var projectedRadiusY = radius * Math.Sqrt(1 + 0.25 * 0.25);
+        var scale = Math.Min(
+            availableWidth / (projectedRadiusX * 2),
+            availableHeight / (projectedRadiusY * 2));
 
-        Point ToScreen(double x, double y) =>
-            new(offsetX + (x - minX) * scale, offsetY + (y - minY) * scale);
+        Point ToScreen(double x, double y) => new(ActualWidth / 2 + x * scale, ActualHeight / 2 + y * scale);
 
         var positions = projected.ToDictionary(p => p.Item.Index, p => ToScreen(p.X, p.Y));
         if (_vm.Document.File is { } file)
