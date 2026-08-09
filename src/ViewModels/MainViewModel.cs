@@ -18,6 +18,7 @@ public sealed class MainViewModel : ViewModelBase
     private string _selectionCoords = "";
     private string _statusText = "";
     private bool _isDirty;
+    private bool _isGalaxyView = true;
 
     public MainViewModel()
     {
@@ -29,6 +30,7 @@ public sealed class MainViewModel : ViewModelBase
         SaveCommand = new RelayCommand(_ => Save(), _ => _document.HasFile);
         SaveAsCommand = new RelayCommand(_ => SaveAs(), _ => _document.HasFile);
         SetGameDirCommand = new RelayCommand(_ => SetGameDirectory());
+        GalaxyCommand = new RelayCommand(_ => ShowGalaxy(), _ => _document.HasFile);
 
         _document.Changed += (_, _) =>
         {
@@ -58,6 +60,7 @@ public sealed class MainViewModel : ViewModelBase
     public RelayCommand SaveCommand { get; }
     public RelayCommand SaveAsCommand { get; }
     public RelayCommand SetGameDirCommand { get; }
+    public RelayCommand GalaxyCommand { get; }
 
     public event EventHandler? SystemSelectionChanged;
     public event EventHandler<SceneObject>? SelectionMoved;
@@ -70,9 +73,24 @@ public sealed class MainViewModel : ViewModelBase
         {
             if (!SetField(ref _selectedSystem, value))
                 return;
+            if (value is not null)
+                IsGalaxyView = false;
             SystemSelectionChanged?.Invoke(this, EventArgs.Empty);
         }
     }
+
+    public bool IsGalaxyView
+    {
+        get => _isGalaxyView;
+        private set
+        {
+            if (!SetField(ref _isGalaxyView, value))
+                return;
+            Raise(nameof(IsSystemView));
+        }
+    }
+
+    public bool IsSystemView => !IsGalaxyView;
 
     public SceneObject? SelectedObject
     {
@@ -127,6 +145,28 @@ public sealed class MainViewModel : ViewModelBase
     public void NotifyCommittedMove()
     {
         _document.MarkDirty();
+    }
+
+    public void ShowGalaxy()
+    {
+        SelectedSystem = null;
+        SelectedObject = null;
+        IsGalaxyView = true;
+        UpdateStatus();
+    }
+
+    public void ShowSystem(SystemListItem system)
+    {
+        SelectedSystem = system;
+        UpdateStatus();
+    }
+
+    public void SetHoveredStar(SystemListItem? system)
+    {
+        if (system is not null)
+            StatusText = system.Name;
+        else
+            UpdateStatus();
     }
 
     private void Open()
@@ -205,10 +245,12 @@ public sealed class MainViewModel : ViewModelBase
     private void ReloadSystems()
     {
         Systems.Clear();
-        for (var i = 0; i < _document.Systems.Count; i++)
-            Systems.Add(new SystemListItem(_document.Systems[i], i));
-        SelectedSystem = Systems.FirstOrDefault();
-        SelectedObject = null;
+        var sortedSystems = _document.Systems
+            .Select((system, index) => new SystemListItem(system, index))
+            .OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase);
+        foreach (var system in sortedSystems)
+            Systems.Add(system);
+        ShowGalaxy();
     }
 
     private void UpdateStatus()

@@ -7,6 +7,9 @@
         MinWidth="960" MinHeight="600"
         Background="#0B1020"
         WindowStartupLocation="CenterScreen">
+  <Window.Resources>
+    <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
+  </Window.Resources>
   <DockPanel>
     <Menu DockPanel.Dock="Top">
       <MenuItem Header="_File">
@@ -33,13 +36,61 @@
       </Grid.ColumnDefinitions>
 
       <Border Grid.Column="0" BorderBrush="#1E2A48" BorderThickness="0,0,1,0">
-        <views:SystemViewport x:Name="Viewport" DataContext="{Binding}"/>
+        <Grid>
+          <views:GalaxyViewport DataContext="{Binding}"
+                                Visibility="{Binding IsGalaxyView, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+          <views:SystemViewport x:Name="Viewport"
+                                DataContext="{Binding}"
+                                Visibility="{Binding IsSystemView, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+        </Grid>
       </Border>
 
       <DockPanel Grid.Column="1" Background="#0E1426" Margin="0">
         <StackPanel DockPanel.Dock="Top" Margin="12,12,12,8">
           <TextBlock Text="SYSTEMS" Foreground="#6E86B0" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6"/>
         </StackPanel>
+
+        <Button DockPanel.Dock="Top"
+                Command="{Binding GalaxyCommand}"
+                HorizontalContentAlignment="Left"
+                Padding="12,9"
+                Margin="8,0,8,4"
+                Cursor="Hand">
+          <Button.Style>
+            <Style TargetType="Button">
+              <Setter Property="Background" Value="Transparent"/>
+              <Setter Property="Foreground" Value="#E8EEF8"/>
+              <Setter Property="BorderThickness" Value="0"/>
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="Button">
+                    <Border Background="{TemplateBinding Background}"
+                            Padding="{TemplateBinding Padding}">
+                      <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                        VerticalAlignment="Center"/>
+                    </Border>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+              <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter Property="Background" Value="#162240"/>
+                  <Setter Property="Foreground" Value="#FFFFFF"/>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter Property="Background" Value="#1A3058"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                  <Setter Property="Opacity" Value="0.45"/>
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </Button.Style>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="✦" Foreground="#73C8FF" FontSize="15" Margin="0,0,9,0"/>
+            <TextBlock Text="Galaxy" FontSize="13" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
 
         <Border DockPanel.Dock="Bottom" Padding="12" BorderBrush="#1E2A48" BorderThickness="0,1,0,0">
           <StackPanel>
